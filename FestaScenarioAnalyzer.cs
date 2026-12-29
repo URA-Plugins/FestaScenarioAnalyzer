@@ -12,8 +12,7 @@ public sealed class FestaScenarioAnalyzer : IPlugin
     readonly Dictionary<FestaDisplayHistory.Key, FestaTurn> snapshots = [];
     Workspace? workspace;
     bool active;
-    int currentCharaId;
-    internal FestaTurn? Latest { get; private set; }
+    internal FestaTurn? Latest => FestaScenarioState.Snapshot();
 
     public void Initialize(IPluginContext context)
     {
@@ -53,6 +52,16 @@ public sealed class FestaScenarioAnalyzer : IPlugin
             ? new(d.chara_info, null, d.festa_data_set, d.unchecked_event_array) : null);
         Register<SingleModeFestaFinishClawCraneResponse>(context, "finish_claw_crane", r => r.data is { } d
             ? new(d.chara_info, null, d.festa_data_set, d.unchecked_event_array) : null);
+        context.Analyzers.Register<SingleModeFestaFinishResponse>(AnalyzerKind.Response,
+            [EndpointPattern.Exact("/umamusume/single_mode_festa/finish")],
+            invocation =>
+            {
+                lock (gate)
+                    if (active && invocation.Payload.data?.single_mode_finish_common?.chara_info is { } chara
+                        && Latest?.CharaId == chara.single_mode_chara_id)
+                        FestaScenarioState.Clear();
+                return ValueTask.CompletedTask;
+            }, priority: 1);
 
         // 转成响应没有育成身份与训练信息，等待下一份完整响应，避免拼接旧预测。
         context.Analyzers.Register<SingleModeFestaFusionAdviceResponse>(AnalyzerKind.Response,
@@ -67,27 +76,24 @@ public sealed class FestaScenarioAnalyzer : IPlugin
 
     ValueTask Apply(Response? response)
     {
-        if (response?.Chara is not { } chara)
-            return ValueTask.CompletedTask;
         Workspace target;
         FestaDisplayHistory.Key key;
         lock (gate)
         {
             if (!active)
                 return ValueTask.CompletedTask;
+            // 同一回合也可能有多次响应。缺数据或投影失败时不能让下游误读上一帧。
+            FestaScenarioState.Clear();
+            if (response?.Chara is not { } chara)
+                return ValueTask.CompletedTask;
             if (chara.scenario_id != 15)
                 throw new InvalidDataException(FestaText.Error("WrongScenario", chara.scenario_id, chara.single_mode_chara_id));
-            if (currentCharaId != chara.single_mode_chara_id)
-            {
-                currentCharaId = chara.single_mode_chara_id;
-                Latest = null;
-            }
             if (chara.state is 2 or 3 || response.Data is null)
                 return ValueTask.CompletedTask;
 
             var snapshot = FestaProjection.Create(chara, response.Home, response.Data,
                 chara.playing_state == 1 && response.Events is not { Length: > 0 } && !response.Racing);
-            Latest = snapshot;
+            FestaScenarioState.Update(snapshot);
             if (snapshot.Training.IsEmpty)
                 return ValueTask.CompletedTask;
             key = new FestaDisplayHistory.Key(snapshot.CharaId, snapshot.Turn);
@@ -134,8 +140,7 @@ public sealed class FestaScenarioAnalyzer : IPlugin
         {
             active = false;
             snapshots.Clear();
-            Latest = null;
-            currentCharaId = 0;
+            FestaScenarioState.Clear();
             target = workspace;
             workspace = null;
         }
