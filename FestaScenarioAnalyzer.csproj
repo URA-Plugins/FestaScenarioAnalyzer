@@ -14,6 +14,6 @@
     <PluginChangelog>新增助力支撑、追加稽古标记与教诲/转成面板，稽古标题显示演目等级，译名对齐官方中文；新增跨插件只读快照（担当名单、疲劳回复与助力支撑状态）。</PluginChangelog>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="UmamusumeResponseAnalyzer" Version="2026.11.4" PrivateAssets="all" />
+    <PackageReference Include="UmamusumeResponseAnalyzer" Version="*" PrivateAssets="all" />
   </ItemGroup>
 </Project>

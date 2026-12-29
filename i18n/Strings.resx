@@ -141,6 +141,9 @@
   <data name="NotLevelUpActs" xml:space="preserve">
     <value>本次未升级演目：{0}</value>
   </data>
+  <data name="TrainingUnavailable" xml:space="preserve">
+    <value>当前不可执行</value>
+  </data>
   <data name="TrainingPt" xml:space="preserve">
     <value>|Pt:{0}</value>
   </data>

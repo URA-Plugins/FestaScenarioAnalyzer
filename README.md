@@ -5,7 +5,7 @@
 ## 显示与操作
 
 - 开发测试尺寸为 120×35 字符，五列各宽 19 字符、总宽 95。顶栏显示日期/回合、总属性与 Pt、当前体力和干劲。同一属性存在可执行稽古时以稽古替换普通训练，否则显示普通训练。稽古列标题为 `演目短名 Lv<演目等级>`（如 `飞悬 Lv3`），整段标题用亮青色；短名取官方演目名的前两个字（流镝马→流镝、神旗争夺战→神旗）。
-- 训练卡用横线分成属性容量、训练代价与槽预测、收益与参与者三组，五列按组对齐。参与者区固定五行，每人一行，不足五人补空白；长名字按终端字符宽度截短并加省略号，保留 Hint 与牵绊数字。`当前:可获得` 下的第二个数字是距属性上限的剩余增长空间，不是上限本身；不超过 200/400 时分别标红/黄。
+- 训练卡用横线分成属性容量、训练代价与槽预测、收益与参与者三组，五列按组对齐。禁用的训练在属性容量下方标红 `当前不可执行`。参与者区固定五行，每人一行，不足五人补空白。长名字按终端字符宽度截短并加省略号，保留 Hint 与牵绊数字。`当前:可获得` 下的第二个数字是距属性上限的剩余增长空间，不超过 200/400 时分别标红/黄。
 - 训练后体力显示为当前值/上限，当前值按 `<30`、`<50`、`<70`、其余四档标红、橙、黄、绿。非零失败率在训练标题括号中标红。体力下方显示训练等级与全部演目槽增量合计，例如 `Lv1 | +4`；零增量显示 `Lv1 | +0`。
 - 标记行位于训练标题与第一条横线之间，五列共用同一行：稽古位参与者含「助力教诲」绑定演目的担当时标亮黄 `助力支撑`，服务端把该训练位标为追加稽古掷中时标亮紫 `追加稽古`，两者可同时出现。卡内宽度可容纳时并排为 `助力支撑 追加稽古`，否则各占一行（不把名称从中间折开）。本回合任何一列有标记才占用这一行，未标记的列留空以维持三组分隔线对齐。
 - 五围总收益与技能点同排，可执行训练中最高的五围收益数字标青色；这不代表综合最优推荐。支援/NPC、Hint 和友情标记保留。仅为牵绊未满的支援卡显示数值：`0–79` 标红、`80–99` 标黄；非支援卡 NPC 和满牵绊支援卡隐藏数字，名字使用释放的宽度。支援卡身份由 `support_card_array` 确定。
@@ -20,11 +20,13 @@
 
 `FestaTrainingDisplay.RegisterPartProducer(sourceTitle)` 返回可释放的生产者句柄。调用 `Update(FestaTrainingDisplayId, IReadOnlyList<FestaDisplayLine>)` 提交带颜色的不可变文本行；标识由 `SingleModeCharaId` 与 `Turn` 组成。接口只写附加区域，不能修改训练数据。Festa 复制行集合，历史按键保存快照；训练画面发布前最多暂存生产者最近一次更新，避免积累没有训练画面的回合。释放句柄删除该生产者的全部内容。
 
-EventLogger 对 Festa 单向软依赖，Festa 不引用 EventLogger。此接口对应两个插件的 `2026.11.5` 配套版本，须成对更新；单独安装任一插件可使用其自身功能。
+EventLogger 对 Festa 单向软依赖，Festa 不引用 EventLogger。联动时请配套使用 FestaScenarioAnalyzer `2026.11.5` 与 EventLoggerPlugin `2026.11.20`。单独安装任一插件也可使用其自身功能。
 
 ## 跨插件状态快照
 
-`FestaScenarioState.Snapshot()` 返回最近一帧的不可变投影 `FestaTurn`（分析器每次成功投影后写入，卸载时清除）；消费方须校验 `CharaId` 与 `Turn` 与当前帧一致。该类型是跨插件公开契约，`SendGameStatusPlugin` 等消费方依赖它，增删字段须与消费方成对发布。`Members` 为协议 `evaluation_info_array` 原样投影（`target_id` 1 基）；`FatigueRecovery` / `AssistSupportActive` 分别对应状态 45 / 47，助力支撑剩余次数见 `AssistRemain`。
+`FestaScenarioState.Snapshot()` 返回当前不可变投影 `FestaTurn`。每次投影前清除旧值，缺少数据、投影失败、育成结束或插件卸载时返回 `null`。历史画面独立保留。消费方须核对 `CharaId` 和 `Turn` 均与当前帧一致。该类型是跨插件公开契约，增删字段须与 `SendGameStatusPlugin` 等消费方成对发布。
+
+`Members` 为协议 `evaluation_info_array` 原样投影（`target_id` 1 基）。`FatigueRecovery` / `AssistSupportActive` 分别对应状态 45 / 47，助力支撑剩余次数见 `AssistRemain`。
 
 配置通过 Host 的插件配置入口修改，点击“保存”才写入 `PluginData/FestaScenarioAnalyzer/settings.json`：
 
@@ -38,7 +40,7 @@ EventLogger 对 Festa 单向软依赖，Festa 不引用 EventLogger。此接口�
 
 ## 数据与收益口径
 
-普通训练 `101/105/102/103/106`、合宿训练 `601–605`、演目稽古 `5101–5105` 按速度、耐力、力量、毅力、智力对应。响应可同时返回普通与稽古命令，显示时按可执行稽古替换对应普通训练；两条命令的收益不相加。home 与 Festa 增量按完整命令 ID 关联，同一类训练存在多个可用候选时报告错误。实包中的合宿使用 `5101–5105`，`601–605` 仅经过合成测试。
+普通训练 `101/105/102/103/106`、合宿训练 `601–605`、演目稽古 `5101–5105` 按速度、耐力、力量、毅力、智力对应。仅 `5101–5105` 计入演目稽古，`601–605` 按普通训练处理。现有实包中的合宿使用 `5101–5105`，`601–605` 仅经过合成验证。响应可同时返回普通与稽古命令，显示时按可执行稽古替换对应普通训练，两条命令的收益不相加。home 与 Festa 增量按完整命令 ID 关联，同一类训练存在多个可用候选时报告错误。
 
 五围、技能点和体力合并 home 参数与同命令 ID 的 Festa 参数；失败率取 home。训练后体力在合并后限制到 0 与最大体力之间。五围显示沿用 Legend/Ramen 的参考折算：`Revise(x) = x > 1200 ? 2*x - 1200 : x`，增量为 `Revise(当前值 + 参数增量) - Revise(当前值)`。抓包校准验证协议字段的变化，不证明游戏 HUD 使用相同折算。
 
@@ -59,9 +61,9 @@ python .\scripts\generate_festa_data.py --master 'G:\DMM\Umamusume\umamusume_Dat
 
 ## 本地构建与验证
 
-要求 .NET 10 SDK。生产项目只通过 `UmamusumeResponseAnalyzer Version="*" PrivateAssets="all"` 引用 Host，不依赖其他插件；跨插件入口限于上述附加内容接口。实际运行的 Host 必须包含 Festa 协议类型。底部滚动条的鼠标输入修复位于 Host 的任务栏事件处理，需使用包含该修复的 Host 构建；单独替换插件 ZIP 不包含此修复。
+要求 .NET 10 SDK。生产项目只通过 `UmamusumeResponseAnalyzer Version="*" PrivateAssets="all"` 引用 Host，不依赖其他插件。跨插件入口为附加内容接口和只读状态快照。实际运行的 Host 必须包含 Festa 协议类型。底部滚动条的鼠标输入修复位于 Host 的任务栏事件处理，需使用包含该修复的 Host 构建，单独替换插件 ZIP 不包含此修复。
 
-公开 SDK `2026.10.31.1` 包含 Festa DTO。仓库 `NuGet.Config` 将 Host 包映射到 `https://ura.shuise.net/nuget/index.json`，其它包映射到 nuget.org。在插件目录执行：
+仓库 `NuGet.Config` 将 Host 包映射到 `https://ura.shuise.net/nuget/index.json`，其它包映射到 nuget.org。在插件目录执行：
 
 ```powershell
 $festaBuildArgs = @(

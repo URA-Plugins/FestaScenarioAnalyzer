@@ -208,6 +208,8 @@ internal static class FestaDisplayRenderer
                     new(remaining.ToString(), remaining <= 200 ? UiColor.Red : remaining <= 400 ? UiColor.Yellow : UiColor.Normal)
                 ])
             };
+            if (!training.IsEnabled)
+                capacity.Add(new(FestaText.Get("TrainingUnavailable"), UiColor.Red));
             var cost = new List<UiLine>
             {
                 new([
